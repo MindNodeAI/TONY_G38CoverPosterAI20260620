@@ -1,0 +1,826 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CoverPoster AI - 封面海報工廠 SaaS版 | TONY STUDIO</title>
+    
+    <script src="https://cdn.tailwindcss.com?plugins=typography"></script>
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        brand: {
+                            50: '#f0fdfa', 100: '#ccfbf1', 500: '#14b8a6',
+                            600: '#0d9488', 900: '#134e4a', dark: '#0f172a'
+                        }
+                    },
+                    fontFamily: { sans: ['"Noto Sans TC"', 'ui-sans-serif', 'system-ui', 'sans-serif'], }
+                }
+            }
+        }
+    </script>
+    
+    <style>
+        body { overscroll-behavior-y: none; }
+        ::-webkit-scrollbar { width: 8px; height: 8px; }
+        ::-webkit-scrollbar-track { background: #f1f1f1; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+        .tab-content { display: none; animation: fadeIn 0.3s ease-in-out; }
+        .tab-content.active { display: block; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+        .tooltip:hover .tooltip-text { visibility: visible; opacity: 1; }
+        .prose pre { margin: 0 !important; background: transparent !important; padding: 1rem !important; }
+        .auth-bg {
+            background-color: #0f172a;
+            background-image: radial-gradient(at 0% 0%, hsla(253,16%,7%,1) 0, transparent 50%), radial-gradient(at 50% 0%, hsla(225,39%,30%,0.5) 0, transparent 50%), radial-gradient(at 100% 0%, hsla(339,49%,30%,0.5) 0, transparent 50%);
+        }
+        .warning-box { background-color: #3b3020; border: 1px solid #d97706; color: #fcd34d; }
+        .code-wrapper pre { position: relative; padding-top: 2.5rem !important; background-color: #1e293b !important; color: #e2e8f0 !important; border-radius: 0.5rem; }
+    </style>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300;400;500;700;900&display=swap" rel="stylesheet">
+</head>
+<body class="bg-slate-50 text-slate-800 font-sans antialiased min-h-screen flex flex-col">
+
+    <div id="toastContainer" class="fixed top-20 right-4 z-[9999] flex flex-col gap-2 pointer-events-none"></div>
+
+    <div id="customConfirmModal" class="fixed inset-0 bg-slate-900/80 backdrop-blur-sm z-[10000] hidden items-center justify-center p-4">
+        <div class="bg-white rounded-xl shadow-2xl max-w-sm w-full p-6 text-center">
+            <i class="ph-fill ph-warning-circle text-5xl text-amber-500 mb-3"></i>
+            <h3 id="confirmTitle" class="text-lg font-bold text-slate-800 mb-2">確認執行？</h3>
+            <p id="confirmMessage" class="text-sm text-slate-500 mb-6">此動作無法復原。</p>
+            <div class="flex justify-center gap-3">
+                <button id="btnConfirmCancel" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-lg transition-colors">取消</button>
+                <button id="btnConfirmOk" class="px-4 py-2 bg-red-600 hover:bg-red-700 text-white font-bold rounded-lg transition-colors shadow-md">確定執行</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Auth Gate -->
+    <div id="authGate" class="fixed inset-0 z-[1000] auth-bg flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden relative">
+            <div id="authLoading" class="absolute inset-0 bg-white/80 backdrop-blur-sm z-50 flex flex-col items-center justify-center hidden">
+                <i class="ph ph-spinner-gap animate-spin text-4xl text-brand-600 mb-2"></i>
+                <p class="text-sm font-bold text-slate-700">系統處理中...</p>
+            </div>
+            <div class="p-8">
+                <div class="text-center mb-8">
+                    <img src="https://i.postimg.cc/fT2sQW09/1.png" alt="Logo" class="h-16 mx-auto object-contain mb-4">
+                    <h2 class="text-2xl font-black text-slate-900 tracking-tight">CoverPoster <span class="text-brand-600">AI</span></h2>
+                    <p class="text-sm text-slate-500 font-medium mt-1">請登入您的帳戶以開始使用</p>
+                </div>
+                <div id="authAlert" class="hidden mb-4 p-3 rounded text-sm font-bold text-center"></div>
+
+                <form id="loginForm" class="space-y-4">
+                    <div>
+                        <label class="block text-sm font-medium text-slate-700 mb-1">電子信箱</label>
+                        <input type="email" id="loginEmail" required class="w-full rounded-md border-slate-300 border p-2.5 text-sm focus:border-brand-500 focus:ring-brand-500">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-slate-700 mb-1">密碼</label>
+                        <div class="relative">
+                            <input type="password" id="loginPassword" required class="w-full rounded-md border-slate-300 border p-2.5 text-sm focus:border-brand-500 focus:ring-brand-500 pr-10">
+                            <button type="button" class="toggle-pwd absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"><i class="ph-fill ph-eye text-lg"></i></button>
+                        </div>
+                    </div>
+                    <div class="flex items-center justify-end">
+                        <button type="button" onclick="switchAuthView('forgot')" class="text-xs font-bold text-brand-600 hover:text-brand-800">忘記密碼？</button>
+                    </div>
+                    <button type="submit" class="w-full bg-brand-600 text-white font-bold py-2.5 rounded-lg hover:bg-brand-700 transition-colors shadow-md">登入系統</button>
+                    <p class="text-center text-sm text-slate-500 mt-4">還沒有帳號？ <button type="button" onclick="switchAuthView('register')" class="font-bold text-brand-600 hover:underline">立即註冊</button></p>
+                </form>
+
+                <form id="registerForm" class="space-y-4 hidden">
+                    <div class="warning-box rounded-md p-3 flex gap-2 items-start mb-2">
+                        <i class="ph-fill ph-warning text-lg mt-0.5"></i>
+                        <p class="text-xs leading-relaxed font-medium">溫馨提醒：註冊確認信有時會跑到「垃圾郵件匣」，請記得前往確認唷！</p>
+                    </div>
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-sm font-medium text-slate-700 mb-1">真實姓名 <span class="text-red-500">*</span></label>
+                            <input type="text" id="regName" required class="w-full rounded-md border-slate-300 border p-2 text-sm focus:border-brand-500 focus:ring-brand-500">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-slate-700 mb-1">您的身分 <span class="text-red-500">*</span></label>
+                            <select id="regIdentity" required class="w-full rounded-md border-slate-300 border p-2 text-sm focus:border-brand-500 focus:ring-brand-500">
+                                <option value="TONY老師學員">TONY老師學員</option>
+                                <option value="一般訪客">非學員 (一般訪客)</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-slate-700 mb-1">電子信箱 <span class="text-red-500">*</span></label>
+                        <input type="email" id="regEmail" required class="w-full rounded-md border-slate-300 border p-2 text-sm focus:border-brand-500 focus:ring-brand-500">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-slate-700 mb-1">設定密碼 <span class="text-red-500">*</span></label>
+                        <div class="relative">
+                            <input type="password" id="regPassword" required minlength="6" class="w-full rounded-md border-slate-300 border p-2 text-sm focus:border-brand-500 focus:ring-brand-500 pr-10" placeholder="至少 6 位數">
+                            <button type="button" class="toggle-pwd absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"><i class="ph-fill ph-eye text-lg"></i></button>
+                        </div>
+                    </div>
+                    <button type="submit" class="w-full bg-slate-800 text-white font-bold py-2.5 rounded-lg hover:bg-slate-900 transition-colors shadow-md mt-2">建立帳號並發送驗證信</button>
+                    <p class="text-center text-sm text-slate-500 mt-4">已經有帳號？ <button type="button" onclick="switchAuthView('login')" class="font-bold text-brand-600 hover:underline">返回登入</button></p>
+                </form>
+
+                <form id="forgotForm" class="space-y-4 hidden">
+                     <div class="warning-box rounded-md p-3 flex gap-2 items-start mb-2">
+                        <i class="ph-fill ph-warning text-lg mt-0.5"></i>
+                        <p class="text-xs leading-relaxed font-medium">溫馨提醒：重設密碼信有時會跑到「垃圾郵件匣」，請記得前往確認唷！</p>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-slate-700 mb-1">請輸入您的註冊信箱</label>
+                        <input type="email" id="forgotEmail" required class="w-full rounded-md border-slate-300 border p-2.5 text-sm focus:border-brand-500 focus:ring-brand-500">
+                    </div>
+                    <button type="submit" class="w-full bg-brand-600 text-white font-bold py-2.5 rounded-lg hover:bg-brand-700 transition-colors shadow-md">發送重設密碼信件</button>
+                    <p class="text-center text-sm text-slate-500 mt-4"><button type="button" onclick="switchAuthView('login')" class="font-bold text-slate-600 hover:underline">返回登入</button></p>
+                </form>
+            </div>
+            <div class="bg-slate-100 p-4 text-center text-xs text-slate-400 border-t border-slate-200">© 2026 TONY STUDIO. All Rights Reserved.</div>
+        </div>
+    </div>
+
+    <!-- Admin Dashboard -->
+    <div id="adminDashboard" class="fixed inset-0 z-[900] bg-slate-900 flex flex-col hidden">
+        <header class="bg-slate-800 text-white border-b border-slate-700 px-6 pt-16 pb-4 flex justify-between items-center shrink-0">
+            <div class="flex items-center gap-3">
+                <i class="ph-fill ph-crown text-3xl text-yellow-400"></i>
+                <div>
+                    <h2 class="text-xl font-bold">系統管理後台</h2>
+                    <p class="text-xs text-slate-400">最高權限管理員專屬區域</p>
+                </div>
+            </div>
+            <div class="flex items-center gap-3">
+                <button id="btnExportCSV" class="px-4 py-2 bg-brand-600 hover:bg-brand-500 text-white text-sm font-bold rounded shadow transition-colors flex items-center gap-2">
+                    <i class="ph-bold ph-download-simple"></i> 匯出 CSV 報表
+                </button>
+                <button onclick="document.getElementById('adminDashboard').classList.add('hidden')" class="px-4 py-2 bg-slate-700 hover:bg-slate-600 text-white text-sm font-bold rounded shadow transition-colors">
+                    返回主程式
+                </button>
+            </div>
+        </header>
+        <div class="flex-1 p-6 overflow-hidden flex flex-col bg-slate-900">
+            <div class="bg-slate-800 rounded-xl shadow-lg border border-slate-700 flex-1 flex flex-col overflow-hidden">
+                <div class="p-4 border-b border-slate-700 flex justify-between items-center bg-slate-800/50">
+                    <h3 class="font-bold text-white">會員名單管理 (<span id="adminUserCount">0</span>)</h3>
+                    <button onclick="loadAdminUsers()" class="text-slate-400 hover:text-white"><i class="ph-bold ph-arrows-clockwise"></i> 重新整理</button>
+                </div>
+                <div class="overflow-y-auto flex-1 p-0">
+                    <table class="w-full text-left border-collapse">
+                        <thead class="sticky top-0 bg-slate-900 text-slate-400 text-xs uppercase tracking-wider z-10">
+                            <tr>
+                                <th class="p-4 font-bold">真實姓名</th><th class="p-4 font-bold">電子信箱</th><th class="p-4 font-bold">身分</th>
+                                <th class="p-4 font-bold">權限</th><th class="p-4 font-bold">登入次數</th><th class="p-4 font-bold">註冊時間</th><th class="p-4 font-bold text-right">操作</th>
+                            </tr>
+                        </thead>
+                        <tbody id="adminUsersTable" class="divide-y divide-slate-700 text-sm text-slate-300"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Main App -->
+    <div id="mainAppWrapper" class="hidden flex-col min-h-screen">
+        <header class="bg-white border-b border-slate-200 pt-16 pb-5 relative z-40">
+            <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col md:flex-row items-center justify-between gap-6">
+                <div class="flex items-center gap-4">
+                    <img src="https://i.postimg.cc/fT2sQW09/1.png" alt="TONY STUDIO Logo" class="h-14 object-contain">
+                    <div>
+                        <h1 class="text-xl font-black text-slate-900 tracking-tight">CoverPoster <span class="text-brand-600">AI</span></h1>
+                        <p class="text-xs text-slate-500 font-medium">不會設計，也能做出有行銷力的封面與海報</p>
+                    </div>
+                </div>
+                
+                <div class="flex flex-col items-end gap-3">
+                    <div class="flex items-center gap-3 text-sm">
+                        <div class="flex items-center gap-1 text-slate-600 font-medium">
+                            <i class="ph-fill ph-user-circle text-lg"></i>
+                            <span id="displayUserName">使用者</span>
+                            <span id="displayUserRole" class="ml-1 px-1.5 py-0.5 bg-slate-100 text-slate-500 rounded text-[10px]">User</span>
+                        </div>
+                        <button id="btnOpenAdmin" class="hidden px-3 py-1 bg-yellow-500/20 text-yellow-700 border border-yellow-500/50 hover:bg-yellow-500/30 rounded text-xs font-bold transition-colors shadow-sm items-center gap-1">
+                            <i class="ph-fill ph-crown"></i> 進入管理後台
+                        </button>
+                        <button id="btnLogout" class="text-slate-400 hover:text-red-500 font-medium text-xs underline">登出</button>
+                    </div>
+                    <nav class="flex space-x-1 bg-slate-100 p-1 rounded-lg flex-wrap gap-y-1">
+                        <button class="tab-btn active px-3 py-1.5 text-xs sm:text-sm font-medium rounded-md bg-white text-brand-600 shadow-sm" data-target="generator"><i class="ph ph-magic-wand mr-1"></i> 封面海報生成</button>
+                        <button class="tab-btn px-3 py-1.5 text-xs sm:text-sm font-medium rounded-md text-slate-600 hover:text-slate-900 hover:bg-white/50 transition-colors" data-target="tasks"><i class="ph ph-student mr-1"></i> 實作任務區</button>
+                        <button class="tab-btn px-3 py-1.5 text-xs sm:text-sm font-medium rounded-md text-slate-600 hover:text-slate-900 hover:bg-white/50 transition-colors" data-target="history"><i class="ph ph-database mr-1"></i> 紀錄與備份</button>
+                        <button class="tab-btn px-3 py-1.5 text-xs sm:text-sm font-medium rounded-md text-slate-600 hover:text-slate-900 hover:bg-white/50 transition-colors" data-target="profile"><i class="ph ph-user-circle mr-1"></i> 顧問簡介</button>
+                    </nav>
+                </div>
+            </div>
+        </header>
+
+        <div class="bg-brand-dark text-white shadow-lg relative z-30 border-b border-brand-900 mb-6" id="apiKeyBanner">
+            <div class="max-w-7xl mx-auto px-4 py-2 sm:px-6 lg:px-8 flex flex-col sm:flex-row justify-between items-center gap-4">
+                <div class="flex items-center gap-2">
+                    <i class="ph-fill ph-key text-xl text-brand-500"></i>
+                    <span class="text-sm font-medium">Gemini API Key 狀態：</span>
+                    <span id="keyStatusBadge" class="px-2 py-0.5 rounded text-xs font-bold bg-red-500/20 text-red-300 border border-red-500/30">未設定</span>
+                </div>
+                <div class="flex items-center gap-2 w-full sm:w-auto">
+                    <input type="password" id="apiKeyInput" placeholder="請輸入您的 Gemini API Key" class="flex-1 sm:w-64 px-3 py-1.5 text-sm rounded bg-slate-800 border border-slate-600 focus:outline-none focus:border-brand-500 focus:ring-1 focus:ring-brand-500 text-white placeholder-slate-400">
+                    <button id="saveKeyBtn" class="px-4 py-1.5 bg-brand-600 hover:bg-brand-500 transition-colors rounded text-sm font-medium whitespace-nowrap">儲存金鑰</button>
+                    <a href="https://aistudio.google.com/app/apikey" target="_blank" class="text-xs text-brand-100 hover:text-white underline whitespace-nowrap tooltip relative flex items-center">
+                        <i class="ph ph-question text-base mr-1"></i>沒有 Key？
+                        <span class="tooltip-text invisible opacity-0 absolute top-full mt-2 right-0 w-48 bg-slate-700 text-white text-xs rounded p-2 z-10 transition-opacity">點擊前往 Google AI Studio 免費申請您的專屬 API Key。</span>
+                    </a>
+                </div>
+            </div>
+        </div>
+
+        <div id="historyModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[100] hidden flex items-center justify-center p-4 transition-opacity">
+            <div class="bg-white rounded-xl shadow-2xl w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden animate-[fadeIn_0.2s_ease-in-out]">
+                <div class="p-5 border-b border-slate-200 flex justify-between items-center bg-slate-50">
+                    <div>
+                        <h3 id="historyModalTitle" class="font-bold text-lg text-slate-800">歷史紀錄</h3>
+                        <p id="historyModalTime" class="text-xs text-slate-500 mt-1"></p>
+                    </div>
+                    <button onclick="document.getElementById('historyModal').classList.add('hidden')" class="text-slate-400 hover:text-slate-700 bg-slate-200 hover:bg-slate-300 rounded-full p-1.5 transition-colors"><i class="ph ph-x text-lg"></i></button>
+                </div>
+                <div class="p-8 overflow-y-auto flex-1 prose prose-slate max-w-none bg-white" id="historyModalContent"></div>
+                <div class="p-4 border-t border-slate-200 bg-slate-50 flex justify-between items-center flex-wrap gap-3">
+                     <button id="btnRestoreHistory" class="px-4 py-2 bg-brand-50 hover:bg-brand-100 text-brand-700 border border-brand-200 text-sm font-bold rounded-lg shadow-sm transition-colors flex items-center gap-2">
+                        <i class="ph-bold ph-arrow-u-down-left"></i> 載入此設定至表單
+                     </button>
+                     <div class="flex gap-3">
+                         <button id="btnExportHistoryWord" class="px-5 py-2 bg-blue-600 text-white text-sm font-bold rounded-lg shadow-sm hover:bg-blue-700 transition-colors flex items-center gap-2"><i class="ph-bold ph-file-doc"></i> 匯出 Word</button>
+                         <button onclick="document.getElementById('historyModal').classList.add('hidden')" class="px-5 py-2 bg-slate-200 text-slate-700 text-sm font-bold rounded-lg hover:bg-slate-300 transition-colors">關閉</button>
+                     </div>
+                </div>
+            </div>
+        </div>
+
+        <main class="flex-1 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-8 w-full">
+            
+            <section id="generator" class="tab-content active">
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
+                    <div class="lg:col-span-5 space-y-6">
+                        <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
+                            <h2 class="text-lg font-bold mb-4 flex items-center text-slate-800"><i class="ph-fill ph-sliders text-brand-500 mr-2"></i> 策略設定</h2>
+                            <div class="space-y-5">
+                                <div>
+                                    <label class="block text-sm font-medium text-slate-700 mb-1">設計類型</label>
+                                    <select id="genType" class="w-full rounded-md border-slate-300 shadow-sm focus:border-brand-500 border p-2 text-sm">
+                                        <optgroup label="封面 (Cover)"><option value="YouTube縮圖">YouTube 縮圖</option><option value="FB/IG貼文封面">FB / IG 貼文封面</option><option value="課程封面">線上課程/簡報封面</option><option value="電子書封面">電子書/白皮書封面</option><option value="剪報封面">新聞剪報封面</option></optgroup>
+                                        <optgroup label="海報 (Poster)"><option value="活動海報">活動講座海報</option><option value="品牌海報">品牌形象海報</option><option value="產品上市海報">產品/服務上市海報</option><option value="節慶海報">節慶祝福海報</option></optgroup>
+                                        <optgroup label="自訂"><option value="custom">其他 (自行輸入)</option></optgroup>
+                                    </select>
+                                    <input type="text" id="genTypeCustom" placeholder="請輸入自訂的設計類型" class="hidden mt-2 w-full rounded-md border-slate-300 shadow-sm border p-2 text-sm bg-brand-50">
+                                </div>
+                                <div>
+                                    <label class="block text-sm font-medium text-slate-700 mb-1">主題內容 <span class="text-red-500">*</span></label>
+                                    <input type="text" id="genSubject" placeholder="例如：高效社區管理、AI行銷實戰..." class="w-full rounded-md border-slate-300 shadow-sm border p-2 text-sm">
+                                </div>
+                                <div>
+                                    <label class="block text-sm font-medium text-slate-700 mb-1">目標對象</label>
+                                    <input type="text" id="genTarget" placeholder="例如：管委會、中小企業主..." class="w-full rounded-md border-slate-300 shadow-sm border p-2 text-sm">
+                                </div>
+                                <div class="grid grid-cols-2 gap-4">
+                                    <div>
+                                        <label class="block text-sm font-medium text-slate-700 mb-1">視覺風格</label>
+                                        <select id="genStyle" class="w-full rounded-md border-slate-300 shadow-sm border p-2 text-sm">
+                                            <option value="專業穩重">專業穩重 (適合企業、顧問)</option><option value="高轉換爆款">高轉換爆款 (適合促銷)</option><option value="科技未來">科技未來 (適合AI、趨勢)</option><option value="極簡高級">極簡高級 (適合精品)</option>
+                                            <option value="情緒故事感">情緒故事感 (適合品牌故事)</option><option value="清新文青">清新文青 (適合書籍)</option><option value="活潑親切">活潑親切 (適合親子)</option><option value="節慶狂歡">節慶狂歡 (適合大促銷)</option><option value="custom">其他 (自行輸入)</option>
+                                        </select>
+                                        <input type="text" id="genStyleCustom" placeholder="輸入自訂風格" class="hidden mt-2 w-full rounded-md border-slate-300 shadow-sm border p-2 text-sm bg-brand-50">
+                                    </div>
+                                    <div>
+                                        <label class="block text-sm font-medium text-slate-700 mb-1">主要目的</label>
+                                        <select id="genPurpose" class="w-full rounded-md border-slate-300 shadow-sm border p-2 text-sm">
+                                            <option value="吸引點擊">吸引點擊 (衝高 CTR)</option><option value="引導報名">引導報名 (獲取名單)</option><option value="建立專業度">建立專業度 (權威感)</option><option value="促進銷售">促進銷售 (直接購買)</option>
+                                            <option value="品牌形象曝光">品牌形象曝光 (心佔率)</option><option value="議題擴散與討論">議題擴散 (引發話題)</option><option value="社群互動與分享">社群互動 (轉發按讚)</option><option value="教育與資訊傳遞">教育傳遞 (知識點懶人包)</option><option value="custom">其他 (自行輸入)</option>
+                                        </select>
+                                        <input type="text" id="genPurposeCustom" placeholder="輸入自訂目的" class="hidden mt-2 w-full rounded-md border-slate-300 shadow-sm border p-2 text-sm bg-brand-50">
+                                    </div>
+                                </div>
+                                <div class="border-t border-slate-200 pt-4 mt-2">
+                                    <label class="block text-sm font-bold text-slate-700 mb-2">關鍵元素補充 (選填，支援多模態)</label>
+                                    <div class="grid grid-cols-1 gap-3">
+                                        <div class="border-2 border-dashed border-slate-300 rounded-lg p-4 text-center hover:bg-slate-50 transition-colors cursor-pointer relative" onclick="document.getElementById('genFiles').click()">
+                                            <i class="ph ph-upload-simple text-2xl text-slate-400 mb-1"></i><p class="text-sm text-slate-600 font-medium">點擊或拖曳上傳參考素材</p><p class="text-xs text-slate-400 mt-1">支援 圖片、文字、CSV、Word、PDF、Excel</p>
+                                            <input type="file" id="genFiles" multiple class="hidden" accept=".jpg,.jpeg,.png,.webp,.txt,.csv,.json,.doc,.docx,.pdf,.xlsx">
+                                        </div>
+                                        <div><input type="text" id="genLinks" placeholder="輸入參考網址 (使用逗號分隔)" class="w-full rounded-md border-slate-300 shadow-sm border p-2 text-sm"></div>
+                                        <div><textarea id="genElements" rows="2" placeholder="或直接以文字輸入您的補充要求..." class="w-full rounded-md border-slate-300 shadow-sm border p-2 text-sm"></textarea></div>
+                                    </div>
+                                    <div id="genFilePreviewList" class="mt-3 flex flex-wrap gap-2 empty:hidden"></div>
+                                </div>
+                                <button id="btnGenerateStrategy" class="w-full bg-brand-600 text-white font-bold py-3 px-4 rounded-lg hover:bg-brand-700 transition-colors flex items-center justify-center gap-2 mt-4 text-base shadow-md">
+                                    <i class="ph-bold ph-sparkle"></i> AI 生成設計企劃
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="lg:col-span-7">
+                        <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200 h-full flex flex-col">
+                            <div class="flex flex-wrap justify-between items-center mb-6 gap-2 border-b border-slate-100 pb-4">
+                                <h2 class="text-lg font-bold flex items-center text-slate-800"><i class="ph-fill ph-lightbulb text-amber-500 mr-2"></i> 智能企劃與版面建議</h2>
+                                <div class="flex items-center gap-2">
+                                    <div id="genLoading" class="hidden flex items-center text-brand-600 text-sm font-medium mr-2"><i class="ph ph-spinner animate-spin mr-2 text-lg"></i> AI 深度思考中...</div>
+                                    <button id="btnCopyGen" class="text-xs px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded transition-colors flex items-center gap-1 disabled:opacity-50" disabled><i class="ph ph-copy"></i> 複製全部</button>
+                                    <button id="btnExportWordGen" class="text-xs px-3 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded transition-colors flex items-center gap-1 disabled:opacity-50" disabled><i class="ph-bold ph-file-doc"></i> 匯出 Word</button>
+                                </div>
+                            </div>
+                            <div id="genResultArea" class="flex-1 bg-slate-50 rounded-lg border border-slate-100 p-6 overflow-y-auto max-h-[70vh] prose prose-slate max-w-none">
+                                <div class="flex flex-col items-center justify-center h-full opacity-70 min-h-[300px]"><i class="ph-fill ph-image text-5xl mb-3 text-slate-300"></i><p class="text-center">請在左側填寫設定並點選生成<br>AI 將為您打造完整的行銷設計策略。</p></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <section id="tasks" class="tab-content">
+                <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+                    <div class="bg-slate-800 p-6 text-white flex justify-between items-center">
+                        <div><h2 class="text-xl font-bold flex items-center"><i class="ph-fill ph-target text-brand-400 mr-2"></i> AI 實作訓練任務</h2><p class="text-slate-300 text-sm mt-1">上傳背景資料，讓 AI 根據您的專屬情境產出專業內容。產出的 Prompt 具備一鍵複製功能。</p></div>
+                    </div>
+                    <div class="p-6 grid grid-cols-1 lg:grid-cols-2 gap-8">
+                        <div class="space-y-5">
+                            <div><label class="flex items-center text-sm font-medium text-slate-700 mb-1">任務名稱 <span class="text-red-500 ml-1">*</span></label><input type="text" id="taskName" class="w-full rounded-md border-slate-300 shadow-sm border p-2 text-sm" placeholder="例如：『第二季新品上市企劃案』"></div>
+                            <div><label class="flex items-center text-sm font-medium text-slate-700 mb-1">具體提問與要求 <span class="text-red-500 ml-1">*</span></label><textarea id="taskPrompt" rows="4" placeholder="請詳細說明您希望 AI 幫您完成什麼任務？格式要求為何？" class="w-full rounded-md border-slate-300 shadow-sm border p-2 text-sm"></textarea></div>
+                            <div class="border-t border-slate-200 pt-4 mt-2">
+                                <label class="block text-sm font-bold text-slate-700 mb-2">補充背景資料 (多模態支援)</label>
+                                <div class="grid grid-cols-1 gap-4">
+                                    <div class="border-2 border-dashed border-slate-300 rounded-lg p-4 text-center hover:bg-slate-50 transition-colors cursor-pointer relative" onclick="document.getElementById('taskFiles').click()">
+                                        <i class="ph ph-upload-simple text-2xl text-slate-400 mb-1"></i><p class="text-sm text-slate-600 font-medium">點擊或拖曳上傳檔案</p><p class="text-xs text-slate-400 mt-1">支援圖片、TXT、CSV、JSON</p>
+                                        <input type="file" id="taskFiles" multiple class="hidden" accept=".jpg,.jpeg,.png,.webp,.txt,.csv,.json,.doc,.docx,.pdf,.xlsx">
+                                    </div>
+                                    <div><input type="text" id="taskLinks" placeholder="輸入參考網址 (選填，使用逗號分隔)" class="w-full rounded-md border-slate-300 shadow-sm border p-2 text-sm"></div>
+                                </div>
+                                <div id="taskFilePreviewList" class="mt-3 flex flex-wrap gap-2 empty:hidden"></div>
+                            </div>
+                            <button id="btnExecuteTask" class="w-full bg-slate-800 text-white font-bold py-3 px-4 rounded-lg hover:bg-slate-700 transition-colors flex items-center justify-center gap-2 mt-4 shadow-md"><i class="ph-bold ph-paper-plane-tilt"></i> 執行分析與產出</button>
+                        </div>
+                        <div class="flex flex-col border-l border-slate-200 pl-0 lg:pl-8">
+                            <div class="flex justify-between items-center mb-4 border-b border-slate-100 pb-4">
+                                <h3 class="text-sm font-bold text-slate-700 flex items-center"><i class="ph-fill ph-robot text-brand-500 mr-2"></i> AI 任務答覆</h3>
+                                <div class="flex gap-2">
+                                    <button id="btnCopyTask" class="text-xs px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded transition-colors flex items-center gap-1 disabled:opacity-50" disabled><i class="ph ph-copy"></i> 複製全部</button>
+                                    <button id="btnExportWord" class="text-xs px-3 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded transition-colors flex items-center gap-1 disabled:opacity-50" disabled><i class="ph-bold ph-file-doc"></i> 匯出 Word</button>
+                                </div>
+                            </div>
+                            <div id="taskLoading" class="hidden flex-col items-center justify-center py-12 text-slate-400"><i class="ph ph-spinner animate-spin text-4xl mb-2 text-brand-500"></i><p class="text-sm">正在深度分析資料與生成內容，請稍候...</p></div>
+                            <div id="taskResultArea" class="flex-1 bg-slate-50 rounded-lg border border-slate-200 p-6 overflow-y-auto max-h-[70vh] prose prose-slate max-w-none"><div class="flex flex-col items-center justify-center h-full opacity-50 min-h-[300px]"><i class="ph-fill ph-robot text-4xl mb-2"></i><p>等待執行任務...</p></div></div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <section id="history" class="tab-content">
+                <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
+                    <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-6 gap-4">
+                        <div><h2 class="text-lg font-bold flex items-center text-slate-800"><i class="ph-fill ph-files text-brand-500 mr-2"></i> 專案紀錄與雲端同步</h2><p class="text-xs text-slate-500 mt-1">紀錄保存在雲端資料庫，可隨時查看、轉出 Word、或載入回表單修改。</p></div>
+                    </div>
+                    <div class="overflow-x-auto rounded-lg border border-slate-200 max-h-[60vh] overflow-y-auto">
+                        <table class="w-full text-left border-collapse">
+                            <thead class="sticky top-0 bg-slate-100 z-10 shadow-sm"><tr class="text-slate-600 text-xs uppercase tracking-wider"><th class="p-4 font-bold border-b border-slate-200">時間</th><th class="p-4 font-bold border-b border-slate-200">類型</th><th class="p-4 font-bold border-b border-slate-200">專案名稱 / 主題</th><th class="p-4 font-bold border-b border-slate-200 text-right">操作</th></tr></thead>
+                            <tbody id="historyTableBody" class="divide-y divide-slate-100 text-sm bg-white"><tr><td colspan="4" class="p-8 text-center text-slate-400">目前沒有歷史紀錄</td></tr></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <section id="profile" class="tab-content">
+                <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+                    <div class="md:flex">
+                        <div class="md:w-1/3 bg-slate-50 p-8 flex flex-col items-center justify-center border-r border-slate-100 text-center">
+                            <img src="https://i.postimg.cc/Gh8Zt7SX/S_56844323.jpg" alt="TONY 顧問" class="w-48 h-48 rounded-full object-cover shadow-md border-4 border-white mb-4">
+                            <h2 class="text-2xl font-black text-slate-900 tracking-tight">TONY 楊文澤 <span class="text-sm font-normal text-slate-500">老師</span></h2>
+                            <div class="mt-2 space-y-1"><span class="inline-block px-3 py-1 bg-brand-100 text-brand-800 text-xs font-bold rounded-full">資深數位行銷科技顧問</span></div>
+                        </div>
+                        <div class="md:w-2/3 p-8">
+                            <h3 class="text-lg font-bold text-slate-800 border-b border-slate-100 pb-2 mb-4 flex items-center"><i class="ph-fill ph-briefcase mr-2 text-brand-500"></i> 現職 Current</h3>
+                            <ul class="list-disc list-inside text-slate-600 mb-6 space-y-1 text-sm"><li>龍華科大 數位行銷講師</li><li>智策慧 品牌行銷科技顧問</li></ul>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </main>
+        <footer class="bg-slate-900 text-slate-400 py-6 text-center text-xs mt-auto"><p>© 2026 TONY STUDIO. 本教材由 TONY STUDIO 楊文澤顧問設計. All Rights Reserved.</p></footer>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, sendEmailVerification, sendPasswordResetEmail, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, collection, doc, setDoc, getDoc, getDocs, updateDoc, deleteDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // TONY老師專屬金鑰 (解除沙盒模式)
+        const firebaseConfig = {
+            apiKey: "AIzaSyBxwAuyTcgc8hKscY-tPQ6avqByXL-G05c",
+            authDomain: "g38-coverposter-ai.firebaseapp.com",
+            projectId: "g38-coverposter-ai",
+            storageBucket: "g38-coverposter-ai.firebasestorage.app",
+            messagingSenderId: "197670646911",
+            appId: "1:197670646911:web:f361c2eeae715af86b3b4a",
+            measurementId: "G-74FKKS56WY"
+        };
+
+        const currentAppId = typeof __app_id !== 'undefined' ? __app_id : 'coverposter-ai-app';
+
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+        let currentUserProfile = null;
+        const MASTER_ADMIN_EMAIL = 'mindnodeai@gmail.com';
+        
+        window.isRegistering = false; 
+
+        const customConfirm = (title, message) => {
+            return new Promise((resolve) => {
+                const modal = document.getElementById('customConfirmModal');
+                document.getElementById('confirmTitle').innerText = title;
+                document.getElementById('confirmMessage').innerText = message;
+                modal.classList.remove('hidden');
+                modal.classList.add('flex');
+                
+                const handleOk = () => { cleanup(); resolve(true); };
+                const handleCancel = () => { cleanup(); resolve(false); };
+                
+                document.getElementById('btnConfirmOk').onclick = handleOk;
+                document.getElementById('btnConfirmCancel').onclick = handleCancel;
+                
+                function cleanup() {
+                    modal.classList.add('hidden'); modal.classList.remove('flex');
+                    document.getElementById('btnConfirmOk').onclick = null;
+                    document.getElementById('btnConfirmCancel').onclick = null;
+                }
+            });
+        };
+
+        const showToast = (msg, type = 'info') => {
+            const container = document.getElementById('toastContainer');
+            const toast = document.createElement('div');
+            const colorClass = type === 'success' ? 'bg-green-600' : type === 'error' ? 'bg-red-600' : 'bg-slate-800';
+            toast.className = `${colorClass} text-white px-4 py-3 rounded shadow-lg flex items-center gap-2 transform transition-all duration-300 translate-y-[-20px] opacity-0`;
+            toast.innerHTML = `<i class="ph-fill ph-${type === 'success'?'check-circle':type==='error'?'warning-circle':'info'}"></i> <span class="text-sm font-medium">${msg}</span>`;
+            container.appendChild(toast);
+            setTimeout(() => { toast.classList.remove('translate-y-[-20px]', 'opacity-0'); }, 10);
+            setTimeout(() => { toast.classList.add('translate-y-[-20px]', 'opacity-0'); setTimeout(() => toast.remove(), 300); }, 3500);
+        };
+
+        const setAuthLoading = (isLoading) => {
+            const loader = document.getElementById('authLoading');
+            isLoading ? loader.classList.remove('hidden') : loader.classList.add('hidden');
+        };
+
+        const showAuthAlert = (msg, isError = true) => {
+            const alert = document.getElementById('authAlert');
+            alert.className = `mb-4 p-3 rounded text-sm font-bold text-center ${isError ? 'bg-red-50 text-red-600 border border-red-200' : 'bg-green-50 text-green-700 border border-green-200'}`;
+            alert.innerHTML = msg; alert.classList.remove('hidden');
+        };
+
+        window.switchAuthView = (view) => {
+            document.getElementById('authAlert').classList.add('hidden');
+            ['login', 'register', 'forgot'].forEach(v => document.getElementById(`${v}Form`).classList.add('hidden'));
+            document.getElementById(`${view}Form`).classList.remove('hidden');
+        };
+
+        document.querySelectorAll('.toggle-pwd').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                const input = e.currentTarget.previousElementSibling;
+                const icon = e.currentTarget.querySelector('i');
+                if (input.type === 'password') { input.type = 'text'; icon.classList.replace('ph-eye', 'ph-eye-slash'); } 
+                else { input.type = 'password'; icon.classList.replace('ph-eye-slash', 'ph-eye'); }
+            });
+        });
+
+        onAuthStateChanged(auth, async (user) => {
+            if (window.isRegistering) return; 
+            
+            if (user) {
+                setAuthLoading(true);
+                if (!user.emailVerified) {
+                    await signOut(auth); setAuthLoading(false);
+                    showAuthAlert('您的信箱尚未驗證！<br>請至信箱點擊驗證連結後再次登入。', true);
+                    return;
+                }
+                
+                try {
+                    const fetchTask = getDoc(doc(db, "users", user.uid));
+                    const timeoutTask = new Promise((_, reject) => setTimeout(() => reject(new Error("資料庫連線逾時！請確認 Firebase 是否已啟用。")), 8000));
+                    const userDoc = await Promise.race([fetchTask, timeoutTask]);
+
+                    if (userDoc.exists()) {
+                        currentUserProfile = userDoc.data();
+                        updateDoc(doc(db, "users", user.uid), { loginCount: (currentUserProfile.loginCount || 0) + 1, lastLoginAt: serverTimestamp() }).catch(e=>console.warn(e));
+                        
+                        document.getElementById('displayUserName').textContent = currentUserProfile.realName || user.email;
+                        const roleBadge = document.getElementById('displayUserRole');
+                        if (currentUserProfile.role === 'admin') {
+                            roleBadge.textContent = 'Admin'; roleBadge.className = 'ml-1 px-1.5 py-0.5 bg-yellow-100 text-yellow-700 font-bold rounded text-[10px]';
+                            document.getElementById('btnOpenAdmin').classList.remove('hidden'); document.getElementById('btnOpenAdmin').classList.add('flex');
+                        } else {
+                            roleBadge.textContent = 'User'; roleBadge.className = 'ml-1 px-1.5 py-0.5 bg-slate-100 text-slate-500 rounded text-[10px]';
+                            document.getElementById('btnOpenAdmin').classList.add('hidden'); document.getElementById('btnOpenAdmin').classList.remove('flex');
+                        }
+                        
+                        document.getElementById('authGate').classList.add('hidden');
+                        document.getElementById('mainAppWrapper').classList.remove('hidden'); document.getElementById('mainAppWrapper').classList.add('flex');
+                        loadUserHistory(); showToast(`歡迎回來，${currentUserProfile.realName}！`, 'success');
+                    } else { throw new Error("找不到會員資料，請重新註冊"); }
+                } catch (error) { await signOut(auth); showAuthAlert(error.message, true); } 
+                finally { setAuthLoading(false); }
+            } else {
+                currentUserProfile = null;
+                document.getElementById('authGate').classList.remove('hidden');
+                document.getElementById('mainAppWrapper').classList.add('hidden'); document.getElementById('mainAppWrapper').classList.remove('flex');
+                document.getElementById('adminDashboard').classList.add('hidden'); setAuthLoading(false);
+            }
+        });
+
+        document.getElementById('registerForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const email = document.getElementById('regEmail').value.trim();
+            const password = document.getElementById('regPassword').value;
+            const name = document.getElementById('regName').value.trim();
+            const identity = document.getElementById('regIdentity').value;
+
+            setAuthLoading(true); window.isRegistering = true;
+            try {
+                const userCredential = await createUserWithEmailAndPassword(auth, email, password);
+                const user = userCredential.user;
+                const assignedRole = (email.toLowerCase() === MASTER_ADMIN_EMAIL.toLowerCase()) ? 'admin' : 'user';
+
+                const firestoreTask = setDoc(doc(db, "users", user.uid), {
+                    uid: user.uid, email: email, realName: name, identity: identity, role: assignedRole, createdAt: serverTimestamp(), loginCount: 0
+                });
+                const timeoutTask = new Promise((_, reject) => setTimeout(() => reject(new Error("資料庫寫入超時，請確認 Firestore 已啟用。")), 8000));
+                await Promise.race([firestoreTask, timeoutTask]);
+
+                await sendEmailVerification(user);
+                await signOut(auth);
+                window.switchAuthView('login');
+                showAuthAlert('✅ 帳號建立成功！<br>我們已發送一封驗證信至您的信箱。<br><b>溫馨提醒：請記得去「垃圾郵件匣」找看看唷！</b>', false);
+                e.target.reset();
+            } catch (error) { showAuthAlert(`註冊失敗：${error.message}`, true); } 
+            finally { window.isRegistering = false; setAuthLoading(false); }
+        });
+
+        document.getElementById('loginForm').addEventListener('submit', async (e) => {
+            e.preventDefault(); setAuthLoading(true);
+            try { await signInWithEmailAndPassword(auth, document.getElementById('loginEmail').value.trim(), document.getElementById('loginPassword').value); } 
+            catch (error) { showAuthAlert('登入失敗，請檢查帳號密碼。', true); setAuthLoading(false); }
+        });
+
+        document.getElementById('forgotForm').addEventListener('submit', async (e) => {
+            e.preventDefault(); setAuthLoading(true);
+            try { await sendPasswordResetEmail(auth, document.getElementById('forgotEmail').value.trim()); window.switchAuthView('login'); showAuthAlert('✅ 重設密碼信件已送出！', false); e.target.reset(); } 
+            catch (error) { showAuthAlert('發送失敗。', true); } finally { setAuthLoading(false); }
+        });
+
+        document.getElementById('btnLogout').addEventListener('click', async () => { await signOut(auth); });
+
+        document.getElementById('btnOpenAdmin').addEventListener('click', () => {
+            document.getElementById('adminDashboard').classList.remove('hidden'); loadAdminUsers();
+        });
+
+        let allUsersData = [];
+        window.loadAdminUsers = async () => {
+            if (!currentUserProfile || currentUserProfile.role !== 'admin') return;
+            const tbody = document.getElementById('adminUsersTable');
+            tbody.innerHTML = '<tr><td colspan="7" class="p-8 text-center text-slate-500"><i class="ph ph-spinner animate-spin text-2xl"></i></td></tr>';
+            try {
+                const querySnapshot = await getDocs(collection(db, "users"));
+                allUsersData = []; querySnapshot.forEach((doc) => { allUsersData.push(doc.data()); });
+                allUsersData.sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
+                document.getElementById('adminUserCount').textContent = allUsersData.length;
+
+                tbody.innerHTML = allUsersData.map(user => {
+                    const isMaster = user.email.toLowerCase() === MASTER_ADMIN_EMAIL.toLowerCase();
+                    const dateStr = user.createdAt ? new Date(user.createdAt.seconds * 1000).toLocaleDateString() : '未知';
+                    const roleBadge = user.role === 'admin' ? `<span class="px-2 py-1 bg-yellow-500/20 text-yellow-500 text-xs font-bold rounded">Admin</span>` : `<span class="px-2 py-1 bg-slate-700 text-slate-300 text-xs rounded">User</span>`;
+                    return `<tr class="hover:bg-slate-800/50 transition-colors">
+                        <td class="p-4 text-white">${user.realName}</td><td class="p-4 text-slate-400">${user.email}</td><td class="p-4"><span class="px-2 py-1 bg-brand-900/50 text-brand-300 border border-brand-800 text-xs rounded">${user.identity}</span></td>
+                        <td class="p-4">${roleBadge}</td><td class="p-4 text-center">${user.loginCount || 0}</td><td class="p-4 text-slate-500 text-xs">${dateStr}</td>
+                        <td class="p-4 text-right space-x-2">
+                            ${isMaster ? '<span class="text-xs text-slate-500 italic">保護</span>' : `
+                                <button onclick="toggleUserRole('${user.uid}', '${user.role}')" class="px-2 py-1 text-xs font-medium rounded ${user.role==='admin' ? 'bg-slate-700 text-slate-300 hover:bg-slate-600' : 'bg-yellow-600 text-white hover:bg-yellow-500'} transition-colors">${user.role === 'admin' ? '降級' : '升級'}</button>
+                                <button onclick="deleteUserDoc('${user.uid}', '${user.realName}')" class="px-2 py-1 text-xs font-medium rounded bg-red-900/50 text-red-400 hover:bg-red-800 hover:text-white transition-colors">刪除</button>
+                            `}
+                        </td></tr>`;
+                }).join('');
+            } catch (error) { tbody.innerHTML = `<tr><td colspan="7" class="p-4 text-center text-red-400">載入失敗：${error.message}</td></tr>`; }
+        };
+
+        window.toggleUserRole = async (uid, currentRole) => {
+            const confirmed = await customConfirm('更改權限', `確定要將此會員${currentRole === 'admin' ? '降級' : '升級'}嗎？`);
+            if(confirmed) {
+                try { await updateDoc(doc(db, "users", uid), { role: currentRole === 'admin' ? 'user' : 'admin' }); showToast('權限已更新', 'success'); loadAdminUsers(); } 
+                catch(e) { showToast('更新失敗', 'error'); }
+            }
+        };
+
+        window.deleteUserDoc = async (uid, name) => {
+            const confirmed = await customConfirm('危險操作', `確定要刪除會員「${name}」的權限資料嗎？`);
+            if(confirmed) {
+                try { await deleteDoc(doc(db, "users", uid)); showToast('會員資料已移除', 'success'); loadAdminUsers(); } 
+                catch(e) { showToast('刪除失敗', 'error'); }
+            }
+        };
+
+        document.getElementById('btnExportCSV').addEventListener('click', () => {
+            if (allUsersData.length === 0) return showToast('沒有資料', 'error');
+            let csvContent = '\uFEFF'; csvContent += "真實姓名,電子信箱,身分,權限,登入次數,註冊時間\n";
+            allUsersData.forEach(u => {
+                const dateStr = u.createdAt ? new Date(u.createdAt.seconds * 1000).toLocaleString() : '';
+                csvContent += `"${u.realName||''}","${u.email||''}","${u.identity||''}","${u.role||'user'}","${u.loginCount||0}","${dateStr}"\n`;
+            });
+            const link = document.createElement("a"); link.href = URL.createObjectURL(new Blob([csvContent], { type: 'text/csv;charset=utf-8;' }));
+            link.download = `CoverPoster_Users_${new Date().getTime()}.csv`;
+            document.body.appendChild(link); link.click(); document.body.removeChild(link); showToast('CSV 已匯出', 'success');
+        });
+
+        let appHistory = [], currentGenResultHtml = '', currentTaskResultHtml = '', genFilesData = [], taskFilesData = [];
+        
+        let geminiApiKey = '';
+        try { geminiApiKey = localStorage.getItem('gemini_api_key') || ''; } catch(e) {}
+
+        const loadUserHistory = async () => {
+            if (!auth.currentUser) return;
+            try {
+                const qSnapshot = await getDocs(collection(db, 'artifacts', currentAppId, 'users', auth.currentUser.uid, 'history'));
+                appHistory = []; qSnapshot.forEach(doc => appHistory.push(doc.data()));
+                appHistory.sort((a, b) => b.timestamp - a.timestamp); renderHistory();
+            } catch (err) { console.error(err); }
+        };
+
+        const saveHistory = async (record) => {
+            appHistory.unshift(record); 
+            try { localStorage.setItem('coverposter_history', JSON.stringify(appHistory)); } catch(e) {}
+            renderHistory();
+            if (auth.currentUser) {
+                try { await setDoc(doc(collection(db, 'artifacts', currentAppId, 'users', auth.currentUser.uid, 'history'), record.id), record, { merge: true }); } 
+                catch (e) { console.error(e); }
+            }
+        };
+
+        const renderHistory = () => {
+            const tbody = document.getElementById('historyTableBody');
+            if (appHistory.length === 0) { tbody.innerHTML = '<tr><td colspan="4" class="p-8 text-center text-slate-400">目前沒有歷史紀錄</td></tr>'; return; }
+            tbody.innerHTML = appHistory.map((item, idx) => `
+                <tr class="hover:bg-slate-50 transition-colors group">
+                    <td class="p-4 text-slate-500 whitespace-nowrap">${new Date(item.timestamp).toLocaleString()}</td>
+                    <td class="p-4"><span class="px-2 py-1 bg-brand-50 text-brand-700 border border-brand-200 rounded text-xs font-bold">${item.type}</span></td>
+                    <td class="p-4 font-bold text-slate-800">${item.title}</td>
+                    <td class="p-4 text-right"><button onclick="window.viewHistory(${idx})" class="px-3 py-1.5 bg-slate-800 text-white rounded text-xs">查看與還原</button></td>
+                </tr>`).join('');
+        };
+
+        window.viewHistory = (idx) => {
+            const record = appHistory[idx]; window.currentHistoryViewing = record;
+            document.getElementById('historyModalTitle').innerText = record.title; document.getElementById('historyModalContent').innerHTML = record.content;
+            document.getElementById('historyModal').classList.remove('hidden'); injectPromptCopyButtons('historyModalContent'); 
+        };
+
+        document.querySelectorAll('.tab-btn').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                document.querySelectorAll('.tab-btn').forEach(b => { b.classList.remove('active', 'bg-white', 'text-brand-600', 'shadow-sm'); b.classList.add('text-slate-600'); });
+                e.currentTarget.classList.add('active', 'bg-white', 'text-brand-600', 'shadow-sm'); e.currentTarget.classList.remove('text-slate-600');
+                document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active')); document.getElementById(e.currentTarget.dataset.target).classList.add('active');
+            });
+        });
+
+        const updateApiKeyUI = () => {
+            const badge = document.getElementById('keyStatusBadge'), input = document.getElementById('apiKeyInput');
+            if (geminiApiKey) { badge.textContent = '已設定'; badge.className = 'px-2 py-0.5 rounded text-xs font-bold bg-green-500/20 text-green-300 border border-green-500/30'; input.value = geminiApiKey; } 
+            else { badge.textContent = '未設定'; badge.className = 'px-2 py-0.5 rounded text-xs font-bold bg-red-500/20 text-red-300 border border-red-500/30'; }
+        };
+        
+        document.getElementById('saveKeyBtn').addEventListener('click', () => {
+            const val = document.getElementById('apiKeyInput').value.trim();
+            if (val) { 
+                geminiApiKey = val; 
+                try { localStorage.setItem('gemini_api_key', val); } catch(e) {}
+                showToast('API Key 已儲存'); 
+            } else { 
+                geminiApiKey = ''; 
+                try { localStorage.removeItem('gemini_api_key'); } catch(e) {}
+                showToast('API Key 已清除'); 
+            }
+            updateApiKeyUI();
+        });
+        updateApiKeyUI();
+
+        const fallbackCopyTextToClipboard = (text, successMsg) => {
+            const ta = document.createElement("textarea"); ta.value = text; ta.style.position = "fixed"; document.body.appendChild(ta); ta.focus(); ta.select();
+            try { document.execCommand('copy'); showToast(successMsg || '已複製！', 'success'); } catch (err) { showToast('複製失敗', 'error'); } document.body.removeChild(ta);
+        };
+
+        const exportToWord = (htmlContent, fileName) => {
+            if (!htmlContent) return;
+            const html = `<html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40'><head><meta charset='utf-8'></head><body><div style="font-family: 'Microsoft JhengHei', sans-serif;">${htmlContent}</div></body></html>`;
+            const link = document.createElement("a"); link.href = URL.createObjectURL(new Blob(['\ufeff', html], { type: 'application/msword' }));
+            link.download = `${fileName}.doc`; document.body.appendChild(link); link.click(); document.body.removeChild(link); showToast('匯出 Word', 'success');
+        };
+
+        const injectPromptCopyButtons = (containerId) => {
+            document.getElementById(containerId).querySelectorAll('pre').forEach(pre => {
+                if (pre.parentNode.classList.contains('code-wrapper')) return; 
+                const wrapper = document.createElement('div'); wrapper.className = 'code-wrapper relative my-5 shadow-lg rounded-lg border border-slate-700 bg-slate-800 overflow-hidden';
+                pre.parentNode.insertBefore(wrapper, pre); wrapper.appendChild(pre); pre.style.maxHeight = '400px'; pre.style.overflow = 'auto';
+                const btn = document.createElement('button'); btn.className = 'copy-prompt-btn absolute top-2 right-2 z-10 text-xs bg-brand-600 hover:bg-brand-500 text-white px-3 py-1.5 rounded shadow-md';
+                btn.innerHTML = '<i class="ph-bold ph-copy"></i> 複製 Prompt';
+                btn.onclick = () => { const cb = pre.querySelector('code'); if (cb) fallbackCopyTextToClipboard(cb.innerText, '✅ Prompt 已複製！'); };
+                wrapper.appendChild(btn);
+            });
+        };
+
+        const setupCustomSelect = (sid, iid) => { document.getElementById(sid).addEventListener('change', (e) => { const el = document.getElementById(iid); if(e.target.value==='custom'){ el.classList.remove('hidden'); el.focus(); } else el.classList.add('hidden'); }); };
+        setupCustomSelect('genType', 'genTypeCustom'); setupCustomSelect('genStyle', 'genStyleCustom'); setupCustomSelect('genPurpose', 'genPurposeCustom');
+        const getFinalVal = (sid, iid) => { const v = document.getElementById(sid).value; return v === 'custom' ? document.getElementById(iid).value.trim() : v; };
+
+        const setupUpload = (iid, pid, arr) => {
+            document.getElementById(iid).addEventListener('change', (e) => {
+                for (let file of e.target.files) {
+                    const item = document.createElement('div'); item.className = 'flex items-center gap-2 bg-white border px-2 py-1 rounded text-xs'; item.innerHTML = `<i class="ph-fill ph-file"></i> <span>${file.name}</span>`; document.getElementById(pid).appendChild(item);
+                    const reader = new FileReader();
+                    reader.onload = (ev) => {
+                        if (file.type.startsWith('image/')) arr.push({ inlineData: { data: ev.target.result.split(',')[1], mimeType: file.type } });
+                        else if (file.type === 'text/plain' || file.type === 'text/csv' || file.name.endsWith('.json')) arr.push({ text: `[內容 - ${file.name}]\n${ev.target.result}` });
+                        else arr.push({ text: `[參考檔名：${file.name}]` });
+                    };
+                    if (file.type.startsWith('image/')) reader.readAsDataURL(file); else if (file.type === 'text/plain' || file.type === 'text/csv' || file.name.endsWith('.json')) reader.readAsText(file); else reader.onload({target:{result:''}});
+                }
+            });
+        };
+        setupUpload('genFiles', 'genFilePreviewList', genFilesData); setupUpload('taskFiles', 'taskFilePreviewList', taskFilesData);
+
+        const callGemini = async (sys, prompt, parts=[]) => {
+            if (!geminiApiKey) throw new Error("請設定 API Key！");
+            const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${geminiApiKey}`, {
+                method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ contents: [{ parts: [{text: prompt}, ...parts] }], systemInstruction: { parts: [{ text: sys }] } })
+            });
+            const data = await res.json(); if (!res.ok) throw new Error(data.error?.message); return data.candidates[0].content.parts[0].text;
+        };
+
+        document.getElementById('btnGenerateStrategy').addEventListener('click', async () => {
+            const sub = document.getElementById('genSubject').value.trim(); if (!sub) return showToast('寫入主題', 'error');
+            const type = getFinalVal('genType', 'genTypeCustom'), tgt = document.getElementById('genTarget').value||'大眾', stl = getFinalVal('genStyle', 'genStyleCustom'), pur = getFinalVal('genPurpose', 'genPurposeCustom'), lnk = document.getElementById('genLinks').value, ele = document.getElementById('genElements').value;
+            const btn = document.getElementById('btnGenerateStrategy'), ldg = document.getElementById('genLoading'), resArea = document.getElementById('genResultArea');
+            btn.disabled = true; ldg.classList.remove('hidden'); resArea.innerHTML = '';
+            
+            const sys = `你是一位「文件理解式 AI 視覺設計總監」(TONY老師風格)，專門將使用者上傳的文件、簡報、活動資訊、品牌資料或文字稿，轉換成可直接發布的專業封面、剪報封面與海報設計。
+【核心要求】：不摘要文件，轉換成具行銷目的的完整設計方案。必須保留姓名/日期等原意。絕對不得捏造資訊。生成的 AI 繪圖 Prompt 必須中英混排，明確標示要印在圖上的中文內容與位置。輸出請使用 Markdown 程式碼區塊 (Code Block) 格式包裝提示詞。`;
+
+            let extraInfo = elementsText + (links ? `\n參考連結：${links}` : '');
+            let promptText = type === "剪報封面" 
+                ? `任務指令：請將我提供的文字/附件轉換成一張「剪報封面」。\n請先判斷內容中的核心議題、最大衝突點、關鍵人物或趨勢，再生成具新聞感與觀點感的封面。\n使用場景：${type}\n主題內容：${subject}\n目標對象：${target}\n主要目的：${purpose}\n視覺風格：${style}\n文字與連結補充資料：\n${extraInfo || '無'}`
+                : `任務指令：請根據以下設計 Brief，生成一張專業設計企劃。畫面要有清楚主視覺、明確文字層級、足夠留白與商業設計感。\n設計類型：${type}\n主題內容：${subject}\n目標觀眾：${target}\n溝通目的：${purpose}\n色彩與視覺風格：${style}\n必要資訊與補充資料：\n${extraInfo || '無'}`;
+
+            try {
+                const md = await callGemini(sys, prompt, genFilesData);
+                const html = marked.parse(md); currentGenResultHtml = html; resArea.innerHTML = html; injectPromptCopyButtons('genResultArea');
+                document.getElementById('btnCopyGen').disabled = false; document.getElementById('btnExportWordGen').disabled = false;
+                saveHistory({ id: Date.now().toString(), timestamp: Date.now(), type: '封面企劃', title: sub, content: html, inputs: {genType:type, genSubject:sub, genTarget:tgt, genStyle:stl, genPurpose:pur, genLinks:lnk, genElements:ele} });
+                showToast('生成成功！', 'success');
+            } catch (err) { resArea.innerHTML = `<p class="text-red-500">${err.message}</p>`; } finally { btn.disabled = false; ldg.classList.add('hidden'); }
+        });
+
+        document.getElementById('btnCopyGen').addEventListener('click', () => fallbackCopyTextToClipboard(document.getElementById('genResultArea').innerText, '已複製企劃內容'));
+        document.getElementById('btnExportWordGen').addEventListener('click', () => exportToWord(currentGenResultHtml, document.getElementById('genSubject').value || '封面海報企劃'));
+
+        document.getElementById('btnExecuteTask').addEventListener('click', async () => {
+            const name = document.getElementById('taskName').value.trim(), prompt = document.getElementById('taskPrompt').value.trim(), lnk = document.getElementById('taskLinks').value;
+            if (!name||!prompt) return showToast('填寫任務', 'error');
+            const btn = document.getElementById('btnExecuteTask'), ldg = document.getElementById('taskLoading'), resArea = document.getElementById('taskResultArea');
+            btn.disabled = true; ldg.classList.remove('hidden'); resArea.classList.add('hidden');
+            const sys = `你是一位專業 AI 顧問。深入拆解附件給予洞察。Prompt 必須中英混排且用程式碼區塊 (Code Block) 包裝。`;
+            try {
+                const md = await callGemini(sys, `任務:${name}\n要求:${prompt}\n連結:${lnk}`, taskFilesData);
+                const html = marked.parse(md); currentTaskResultHtml = html; resArea.innerHTML = html; resArea.classList.remove('hidden'); injectPromptCopyButtons('taskResultArea');
+                document.getElementById('btnCopyTask').disabled = false; document.getElementById('btnExportWord').disabled = false;
+                saveHistory({ id: Date.now().toString(), timestamp: Date.now(), type: '實作任務', title: name, content: html, inputs: {taskName:name, taskPrompt:prompt, taskLinks:lnk} });
+                showToast('任務執行完成！', 'success');
+            } catch (err) { resArea.innerHTML = `<p class="text-red-500">${err.message}</p>`; resArea.classList.remove('hidden'); } finally { btn.disabled = false; ldg.classList.add('hidden'); }
+        });
+
+        document.getElementById('btnCopyTask').addEventListener('click', () => fallbackCopyTextToClipboard(document.getElementById('taskResultArea').innerText, '已複製任務內容'));
+        document.getElementById('btnExportWord').addEventListener('click', () => exportToWord(currentTaskResultHtml, document.getElementById('taskName').value || 'Task_Result'));
+
+        document.getElementById('btnRestoreHistory').addEventListener('click', () => {
+            if(!currentHistoryViewing || !currentHistoryViewing.inputs) return;
+            const ins = currentHistoryViewing.inputs;
+            const rSel = (id, cid, v) => { if(!v) return; const el=document.getElementById(id), cel=document.getElementById(cid); if(Array.from(el.options).map(o=>o.value).includes(v)){ el.value=v; cel.classList.add('hidden'); } else{ el.value='custom'; cel.value=v; cel.classList.remove('hidden'); } };
+            if(currentHistoryViewing.type==='封面企劃'){
+                rSel('genType','genTypeCustom',ins.genType); rSel('genStyle','genStyleCustom',ins.genStyle); rSel('genPurpose','genPurposeCustom',ins.genPurpose);
+                document.getElementById('genSubject').value = ins.genSubject||''; document.getElementById('genTarget').value = ins.genTarget||''; document.getElementById('genLinks').value = ins.genLinks||''; document.getElementById('genElements').value = ins.genElements||'';
+                document.querySelector('.tab-btn[data-target="generator"]').click();
+            } else {
+                document.getElementById('taskName').value = ins.taskName||''; document.getElementById('taskPrompt').value = ins.taskPrompt||''; document.getElementById('taskLinks').value = ins.taskLinks||'';
+                document.querySelector('.tab-btn[data-target="tasks"]').click();
+            }
+            document.getElementById('historyModal').classList.add('hidden'); showToast('設定已載入', 'success');
+        });
+    </script>
+</body>
+</html>
